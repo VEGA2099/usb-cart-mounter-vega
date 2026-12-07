@@ -156,6 +156,10 @@ static u32 usbcart_bound;      /* worker rebinds after the cm_usb session closes
 static u32 usbcart_card_gen;   /* generation of the USB Cart Mounter card present now; 0 = none     */
 static u32 usbcart_activated_gen; /* card generation FS last activated; 0 = none / deactivated */
 static void *detect_callback, *detect_arg; /* FS's detection callback (RegisterDetectionEventCallback) */
+/* VEGA MIG switch: while set, the slot reads as empty (the "remove" half of a card swap). */
+static u32 usbcart_hide_card;
+/* VEGA MIG switch: a real cartridge changed while a virtual card covered the slot. */
+static u32 usbcart_phys_pending;
 static unsigned char card_lock;
 /* cm_usb maps these with MapAlias. Our own BSS is ordinary process memory; FS's DMA
  * buffers might not be, so never hand an FS buffer to the kernel. */
@@ -309,8 +313,34 @@ __attribute__((noinline)) static void poll_card(void) {
     record_event(now ? UsbCartEvent_VirtualOn : UsbCartEvent_VirtualOff, 0, now ? now : 3);
     unlock_report();
     void (*callback)(void *) = (void (*)(void *))__atomic_load_n(&detect_callback, __ATOMIC_ACQUIRE);
+    if (callback) {
+        void *arg = __atomic_load_n(&detect_arg, __ATOMIC_ACQUIRE);
+        /* VEGA MIG switch: with a real cartridge (MIG) in the slot, "inserted" never goes false, so
+         * FS/ns would not notice the swap. Show an empty slot first (removal), then the new card. */
+        if (usbcart_original_inserted() || __atomic_exchange_n(&usbcart_phys_pending, 0, __ATOMIC_ACQ_REL)) {
+            __atomic_store_n(&usbcart_hide_card, 1, __ATOMIC_RELEASE);
+            callback(arg);
+            svcSleepThread(900000000ULL);
+            __atomic_store_n(&usbcart_hide_card, 0, __ATOMIC_RELEASE);
+            lock_report();
+            record_event(now ? UsbCartEvent_VirtualOn : UsbCartEvent_VirtualOff, 1, 0x5157); /* 'SW' */
+            unlock_report();
+        }
+        callback(arg);
+    }
+}
+
+/* VEGA MIG switch: the driver's real insertion interrupt lands here instead of in FS. While a
+ * virtual card covers the slot, real cartridge events (MIG inserted, removed or its button) are
+ * held back; the swap back to the real card is announced when the virtual card is ejected. */
+static void usbcart_phys_detect(void *arg) {
+    if (present() || __atomic_load_n(&usbcart_hide_card, __ATOMIC_ACQUIRE)) {
+        __atomic_store_n(&usbcart_phys_pending, 1, __ATOMIC_RELEASE);
+        return;
+    }
+    void (*callback)(void *) = (void (*)(void *))__atomic_load_n(&detect_callback, __ATOMIC_ACQUIRE);
     if (callback)
-        callback(__atomic_load_n(&detect_arg, __ATOMIC_ACQUIRE));
+        callback(arg);
 }
 #endif
 
@@ -318,8 +348,10 @@ void usbcart_trace_detect(void *callback, void *arg) {
 #ifdef USBCART_VIRTUAL
     __atomic_store_n(&detect_arg, arg, __ATOMIC_RELEASE);
     __atomic_store_n(&detect_callback, callback, __ATOMIC_RELEASE);
-#endif
+    usbcart_original_detect((void *)usbcart_phys_detect, arg);
+#else
     usbcart_original_detect(callback, arg);
+#endif
     log_event(UsbCartEvent_Detect, 0, (u32)(uintptr_t)callback);
 }
 
@@ -383,6 +415,10 @@ Result usbcart_trace_mode5(void) {
 }
 bool usbcart_trace_inserted(void) {
 #ifdef USBCART_VIRTUAL
+    if (__atomic_load_n(&usbcart_hide_card, __ATOMIC_ACQUIRE)) {
+        record(UsbCartProbe_IsInserted, 0, NULL);
+        return false;
+    }
     if (present()) {
         record(UsbCartProbe_IsInserted, 2, NULL); /* 2 = virtual card */
         return true;
@@ -394,6 +430,8 @@ bool usbcart_trace_inserted(void) {
 }
 bool usbcart_trace_valid(void) {
 #ifdef USBCART_VIRTUAL
+    if (__atomic_load_n(&usbcart_hide_card, __ATOMIC_ACQUIRE))
+        return false;
     const u32 generation = present();
     if (generation || __atomic_load_n(&usbcart_activated_gen, __ATOMIC_ACQUIRE)) {
         /* Valid only for the card that was activated; a new or removed card needs Activate. */
