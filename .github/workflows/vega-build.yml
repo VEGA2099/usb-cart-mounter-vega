@@ -59,7 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Portlibs
-        run: dkp-pacman -Sy --noconfirm --needed switch-zstd switch-ntfs-3g switch-lwext4
+        run: ls /opt/devkitpro/portlibs/switch/lib/ | grep -E "zstd|ntfs|ext4" || true
       - name: Compilar cm_usb
         run: bash sysmodule/build_sysmodule.sh
       - name: Publicar en la rama dist-cmusb
