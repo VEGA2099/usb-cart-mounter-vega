@@ -14,6 +14,7 @@
  * Usa la IPC publica de USB Cart Mounter (cm:usb, comandos 16-18). GPL-3.0.
  */
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <switch.h>
