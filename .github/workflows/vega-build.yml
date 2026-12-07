@@ -28,3 +28,23 @@ jobs:
           cd /tmp/dist && git init -q -b dist && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "build ${GITHUB_SHA}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}" dist
+
+  hekate-mig:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Herramientas nativas
+        run: apt-get update -qq && apt-get install -y -qq build-essential >/dev/null
+      - name: Compilar hekate compat con el hash del fs_mig.kip
+        run: |
+          cp bootloader/compat/vega/usbcart_layout.h bootloader/compat/usbcart_layout.h
+          bash bootloader/build_hekate.sh
+          mkdir -p /tmp/dist && cp bootloader/USBCartMounter-hekate-6.5.5.bin /tmp/dist/USBCartMounter-hekate-MIG.bin
+      - name: Publicar en la rama dist-hekate
+        run: |
+          cd /tmp/dist && git init -q -b dist-hekate && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "hekate MIG ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}" dist-hekate
