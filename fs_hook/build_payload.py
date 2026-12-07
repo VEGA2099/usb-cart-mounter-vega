@@ -300,8 +300,8 @@ def toolchain(kind, devkitpro, libnx_include):
         return {"cc": ["clang", "--target=aarch64-none-elf"], "objcopy": "llvm-objcopy",
                 # libnx designated-initializer macros: gcc accepts them silently, clang warns.
                 "extra": ["-Wno-missing-field-initializers", "-Wno-c23-extensions"],
-                "include": [str(ROOT / "fs_hook/payload/llvm-include"), str(libnx_include), "/usr/include/newlib"],
-                "link": lambda script, objects, elf: ["ld.lld", "--gc-sections", "--build-id=none", "-Bsymbolic",
+                "include": [str(ROOT / "fs_hook/payload/llvm-include"), str(libnx_include), os.environ.get("NEWLIB_INCLUDE", "/usr/include/newlib")],
+                "link": lambda script, objects, elf: ["ld.lld.exe" if os.name == "nt" else "ld.lld", "--gc-sections", "--build-id=none", "-Bsymbolic",
                                                       "-T", str(script), *objects, "-o", str(elf)]}
     gcc = str(devkitpro / f"devkitA64/bin/aarch64-none-elf-gcc{extension}")
     return {"cc": [gcc], "objcopy": str(devkitpro / f"devkitA64/bin/aarch64-none-elf-objcopy{extension}"),
