@@ -41,6 +41,8 @@ jobs:
       - name: Compilar hekate compat con el hash del fs_mig.kip
         run: |
           cp bootloader/compat/vega/usbcart_layout.h bootloader/compat/usbcart_layout.h
+          sed -i 's/USB Cart Mounter enabled\./USB Cart Mounter enabled. VEGA-MIG./' bootloader/compat/usbcart_compat.inl
+          grep -q VEGA-MIG bootloader/compat/usbcart_compat.inl
           bash bootloader/build_hekate.sh
           mkdir -p /tmp/dist && cp bootloader/USBCartMounter-hekate-6.5.5.bin /tmp/dist/USBCartMounter-hekate-MIG.bin
       - name: Publicar en la rama dist-hekate
@@ -48,3 +50,21 @@ jobs:
           cd /tmp/dist && git init -q -b dist-hekate && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "hekate MIG ${GITHUB_SHA}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}" dist-hekate
+
+  cm-usb:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Portlibs
+        run: dkp-pacman -Sy --noconfirm --needed switch-zstd switch-ntfs-3g switch-lwext4
+      - name: Compilar cm_usb
+        run: bash sysmodule/build_sysmodule.sh
+      - name: Publicar en la rama dist-cmusb
+        run: |
+          mkdir -p /tmp/dist && cp sysmodule/out/atmosphere/contents/420000000000CA4D/exefs.nsp /tmp/dist/
+          cd /tmp/dist && git init -q -b dist-cmusb && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "cm_usb ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}" dist-cmusb

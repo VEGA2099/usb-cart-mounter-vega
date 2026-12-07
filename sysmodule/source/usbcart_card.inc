@@ -331,6 +331,19 @@ static bool usbcartPhysicalCardInserted(void) {
     return inserted;
 }
 
+/* VEGA: the MIG-switch hekate writes "VEGA-MIG" into boot_status.txt; only that FS can
+ * put a virtual card over a real cartridge (MIG). Read once per boot. */
+static bool usbcartVegaMigBoot(void) {
+    static int cached = -1;
+    if (cached < 0) {
+        char text[256] = {0};
+        FILE *f = fopen("sdmc:/config/usbcart/boot_status.txt", "r");
+        if (f) { fread(text, 1, sizeof(text) - 1, f); fclose(f); }
+        cached = strstr(text, "VEGA-MIG") != NULL;
+    }
+    return cached == 1;
+}
+
 /* Like CartMount v1: eject the current card first and give HOME time to see it go (the FS hook
  * polls cm:ucart twice a second), never compete with a real cartridge, then insert. Returns
  * with g_lock held. */
@@ -362,7 +375,10 @@ static Result usbcartInsertLockedChecked(const char *path) {
     if (had) svcSleepThread(1500000000ULL);
     const bool physical = usbcartPhysicalCardInserted();
     lockState();
-    if (physical) {
+    if (physical && usbcartVegaMigBoot()) {
+        /* VEGA: this boot's FS hides the real cartridge while a virtual card is in. */
+        logLine("usbcart: real cartridge in the slot, VEGA MIG switch boot: virtual card covers it");
+    } else if (physical) {
         usbcartSetMessage("Remove the game cartridge first");
         logLine("usbcart: insert refused, a game cartridge is in the slot");
         return CM_RESULT(UsbCartErr_PhysicalCard);
