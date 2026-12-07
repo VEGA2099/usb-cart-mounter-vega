@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   launcher:
     runs-on: ubuntu-latest
@@ -18,3 +21,10 @@ jobs:
           name: ucart-launch
           path: |
             launcher/ucart-launch.nro
+      - name: Publicar .nro en la rama dist
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mkdir -p /tmp/dist && cp launcher/ucart-launch.nro /tmp/dist/
+          cd /tmp/dist && git init -q -b dist && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "build ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}" dist
