@@ -68,3 +68,19 @@ jobs:
           cd /tmp/dist && git init -q -b dist-cmusb && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "cm_usb ${GITHUB_SHA}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}" dist-cmusb
+
+  overlay:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar usbcart.ovl
+        run: bash overlay/build_overlay.sh
+      - name: Publicar en la rama dist-overlay
+        run: |
+          mkdir -p /tmp/dist && cp overlay/usbcart.ovl /tmp/dist/
+          cd /tmp/dist && git init -q -b dist-overlay && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "overlay ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}" dist-overlay

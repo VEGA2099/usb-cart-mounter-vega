@@ -837,8 +837,9 @@ namespace {
 
                 auto *source = new tsl::elm::ListItem("Game source", g_sd_source ? "MicroSD (sd:/games)" : "USB hard drive");
                 source->setClickListener([this](u64 keys) {
-                        if (g_scan_open) return false;
                     if (!(keys & HidNpadButton_A)) return false;
+                    /* VEGA: cambiar de fuente cancela una busqueda que no termina (USB sin disco). */
+                    if (g_scan_open) { g_scan_cancel.store(true); FinishScan(); HideLoadingNotice(); }
                     g_sd_source = !g_sd_source;
                     SaveSource();
                     g_games.clear(); g_folder.clear(); g_focus_target = "Game source"; g_focus_first = false;
