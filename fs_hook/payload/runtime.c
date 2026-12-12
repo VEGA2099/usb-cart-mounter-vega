@@ -320,7 +320,9 @@ __attribute__((noinline)) static void poll_card(void) {
         if (usbcart_original_inserted() || __atomic_exchange_n(&usbcart_phys_pending, 0, __ATOMIC_ACQ_REL)) {
             __atomic_store_n(&usbcart_hide_card, 1, __ATOMIC_RELEASE);
             callback(arg);
-            svcSleepThread(900000000ULL);
+            /* Like StratosNX: keep the slot empty long enough for ns/qlaunch to drop the old card;
+             * longer on eject so the real cartridge (MIG) comes back as a fresh insertion. */
+            svcSleepThread(now ? 1500000000ULL : 3000000000ULL);
             __atomic_store_n(&usbcart_hide_card, 0, __ATOMIC_RELEASE);
             lock_report();
             record_event(now ? UsbCartEvent_VirtualOn : UsbCartEvent_VirtualOff, 1, 0x5157); /* 'SW' */
